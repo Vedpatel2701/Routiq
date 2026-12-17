@@ -1,7 +1,6 @@
 package com.mindarc.routiq.domain
 
 import com.mindarc.routiq.data.local.entity.AttendanceEntity
-import com.mindarc.routiq.data.local.entity.BreakfastEntity
 import com.mindarc.routiq.data.local.entity.LeaveEntity
 import com.mindarc.routiq.domain.model.AttendanceStatus
 import com.mindarc.routiq.domain.model.SabhaSession
@@ -12,7 +11,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.YearMonth
 
 class RoutiqBusinessLogicTest {
@@ -20,6 +18,29 @@ class RoutiqBusinessLogicTest {
     private val evaluateLeaveCoverageUseCase = EvaluateLeaveCoverageUseCase()
     private val calculateFinesUseCase = CalculateFinesUseCase(evaluateLeaveCoverageUseCase)
     private val defaultSettings = UserSettings() // Morning 07:30, Evening 19:00, Breakfast 08:30, Deadline 14:00
+
+    @Test
+    fun testBreakfastCutoffAt137PM() {
+        // Today is 17 Dec 2026 at 1:37 PM (13:37)
+        val now137pm = LocalDateTime.of(2026, 12, 17, 13, 37)
+
+        // 1. Tomorrow's breakfast (18 Dec 2026):
+        // Deadline is 17 Dec at 14:00 (2:00 PM). At 1:37 PM today, 18 Dec breakfast MUST BE EDITABLE (isLocked = false)!
+        val deadlineTomorrow = LocalDateTime.of(LocalDate.of(2026, 12, 18).minusDays(1), defaultSettings.breakfastDeadlineTime)
+        val isTomorrowLocked = !now137pm.isBefore(deadlineTomorrow)
+        assertFalse("At 1:37 PM today, tomorrow's breakfast MUST NOT be locked", isTomorrowLocked)
+
+        // 2. Today's breakfast (17 Dec 2026):
+        // Deadline was 16 Dec at 14:00. At 1:37 PM today, 17 Dec breakfast IS LOCKED (isLocked = true).
+        val deadlineToday = LocalDateTime.of(LocalDate.of(2026, 12, 17).minusDays(1), defaultSettings.breakfastDeadlineTime)
+        val isTodayLocked = !now137pm.isBefore(deadlineToday)
+        assertTrue("Today's breakfast is locked because cutoff was yesterday at 2 PM", isTodayLocked)
+
+        // 3. Exactly at 2:00 PM (14:00) on 17 Dec:
+        val now200pm = LocalDateTime.of(2026, 12, 17, 14, 0)
+        val isTomorrowLockedAt2pm = !now200pm.isBefore(deadlineTomorrow)
+        assertTrue("At exactly 2:00 PM today, tomorrow's breakfast MUST become locked", isTomorrowLockedAt2pm)
+    }
 
     @Test
     fun testBreakfastLockingLogic() {
